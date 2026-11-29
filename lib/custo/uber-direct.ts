@@ -35,8 +35,11 @@ export async function tokenUber(conta: ContaUber): Promise<string> {
     // O código da Uber (invalid_client, invalid_scope, unauthorized_client…) diz o que corrigir; nunca a chave.
     const e = (await res.json().catch(() => ({}))) as { error?: string; error_description?: string }
     const codigo = String(e.error ?? '').slice(0, 40)
-    console.error(`[uber] token → ${res.status} ${codigo}`)
+    // error_description não traz segredo; vai truncada no log para diagnosticar (28/11: Troppy com 403 access_denied).
+    console.error(`[uber] token → ${res.status} ${codigo} ${String(e.error_description ?? '').replace(/\s+/g, ' ').slice(0, 120)}`)
     const dica = codigo === 'invalid_scope' ? ' (a conta não tem o escopo de entregas liberado)' : codigo === 'invalid_client' ? ' (Client ID ou Client Secret errado, ou de outro ambiente)' : ''
+    // 403 access_denied: chave aceita, mas a conta Uber Direct não está liberada para a API em produção.
+    if (res.status === 403 || codigo === 'access_denied') throw new UberError(`A Uber negou o acesso${codigo ? ` [${codigo}]` : ''}: conta ainda não liberada para produção. Em direct.uber.com, configure o Pagamento e confira se as 3 chaves são da mesma conta.`, res.status, codigo || null)
     throw new UberError(res.status === 401 || res.status === 400 ? `A Uber recusou as credenciais${codigo ? ` [${codigo}]` : ''}${dica}.` : `Uber (token) respondeu ${res.status}.`, res.status, codigo || null)
   }
   const j = (await res.json()) as { access_token?: string; expires_in?: number }

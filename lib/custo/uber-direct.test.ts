@@ -39,3 +39,14 @@ describe('Uber Direct — regras puras', () => {
     expect(assinaturaUberValida(corpo, null, 'chave')).toBe(false)
   })
 })
+
+describe('Uber Direct — token recusado', () => {
+  it('403 access_denied explica o que a loja faz (não só "respondeu 403")', async () => {
+    const { tokenUber } = await import('./uber-direct')
+    const orig = globalThis.fetch
+    globalThis.fetch = (async () => new Response(JSON.stringify({ error: 'access_denied', error_description: 'x' }), { status: 403 })) as typeof fetch
+    try {
+      await expect(tokenUber({ customerId: 'c', clientId: `teste-403-${Date.now()}`, clientSecret: 's', teste: false })).rejects.toThrow(/access_denied.*Pagamento/)
+    } finally { globalThis.fetch = orig }
+  })
+})
