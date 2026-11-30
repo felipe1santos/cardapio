@@ -5,6 +5,7 @@ import { isSuperAdminEmail } from '@/lib/auth/superadmin'
 import { acessoValido, buscarStatusAcesso, registrarLogin } from '@/lib/queries/lojistas'
 import { buscarAssinaturaDoUsuario, repoSupabase, urlDeFaturaAsaas } from '@/lib/assinatura/repo'
 import { reconciliarAssinatura } from '@/lib/assinatura/reconciliar'
+import { COOKIE_REGULARIZAR, criarTicketRegularizar, TICKET_VALIDADE_MS } from '@/lib/assinatura/ticket'
 import { listarCobrancasAsaas } from '@/lib/custo/asaas'
 import { telaInicialDoPapel } from '@/lib/auth/rotas'
 import { registrarSessao } from '@/lib/financeiro/sessoes'
@@ -41,9 +42,19 @@ export async function concluirEntrada(supabase: SupabaseClient, user: User, prox
     if (!(depois && acessoValido(depois))) {
       // Assinatura (02/11): a tela de login mostra "Pagar agora" com a fatura do Asaas, se houver.
       const assinatura = await buscarAssinaturaDoUsuario(admin, user.id).catch(() => null)
-      const fatura = urlDeFaturaAsaas(assinatura?.faturaUrl)
+      const fatura = assinatura?.status === 'cancelada' ? null : urlDeFaturaAsaas(assinatura?.faturaUrl)
       await supabase.auth.signOut()
-      return `/login?${nx}error=expirado${fatura ? `&pagar=${encodeURIComponent(fatura)}` : ''}`
+      if (fatura) return `/login?${nx}error=expirado&pagar=${encodeURIComponent(fatura)}`
+      // 30/11: sem fatura para pagar (acesso grátis/data definida que venceu, ou assinatura cancelada) → "Pagar
+      // assinatura" no próprio login, para ESTA conta. A senha já conferiu; o ticket de 15 min prova isso.
+      try {
+        ;(await cookies()).set(COOKIE_REGULARIZAR, criarTicketRegularizar(user.id), {
+          httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: TICKET_VALIDADE_MS / 1000,
+        })
+        return `/login?${nx}error=expirado&regularizar=1`
+      } catch {
+        return `/login?${nx}error=expirado`
+      }
     }
   }
 

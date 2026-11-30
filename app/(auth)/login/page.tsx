@@ -8,6 +8,17 @@ import { buscarAssinaturaDoUsuario, urlDeFaturaAsaas } from '@/lib/assinatura/re
 import { planoValido } from '@/lib/assinatura/planos'
 import { ModalAdquirir } from '@/components/auth/modal-adquirir'
 import { signIn } from './actions'
+import { cookies } from 'next/headers'
+import { COOKIE_REGULARIZAR, lerTicketRegularizar } from '@/lib/assinatura/ticket'
+import type { ContaParaAssinar } from '@/components/auth/modal-regularizar'
+
+/** 30/11: dados do dono para o modal "Pagar assinatura" do login (conta que venceu sem fatura em aberto). */
+async function contaParaAssinar(usuarioId: string | null): Promise<ContaParaAssinar | null> {
+  if (!usuarioId) return null
+  const { data } = await getAdminSupabase().from('usuarios').select('papel, restaurante_id, nome, email, telefone').eq('id', usuarioId).maybeSingle()
+  if (!data || data.papel !== 'dono' || !data.restaurante_id) return null
+  return { nome: String(data.nome ?? ''), email: String(data.email ?? ''), telefone: String(data.telefone ?? '') }
+}
 
 const ERROR_MESSAGES: Record<string, string> = {
   pendente: 'Seu cadastro ainda não foi concluído. Acesse o link de primeiro acesso enviado pela Menuzia.',
@@ -27,9 +38,9 @@ const NOTICE_MESSAGES: Record<string, string> = {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; notice?: string; next?: string; pagar?: string; adquirir?: string; plano?: string; erro_assinar?: string }>
+  searchParams: Promise<{ error?: string; notice?: string; next?: string; pagar?: string; adquirir?: string; plano?: string; erro_assinar?: string; regularizar?: string }>
 }) {
-  const { error, notice, next, pagar, adquirir, plano, erro_assinar } = await searchParams
+  const { error, notice, next, pagar, adquirir, plano, erro_assinar, regularizar } = await searchParams
   // Modal "Adquirir acesso" reaberto pelo servidor (erro ao gerar a cobrança): passo 2 com o plano e a mensagem.
   const passoAdquirir: 0 | 1 | 2 = adquirir === '2' ? 2 : adquirir === '1' ? 1 : 0
   const planoAdquirir = planoValido(plano) ? plano : 'completo'
@@ -39,11 +50,20 @@ export default async function LoginPage({
   const noticeMessage = notice ? NOTICE_MESSAGES[notice] ?? null : null
   // "Pagar agora": fatura vinda do entrada.ts (expirado, já deslogado) ou, no meio do uso (acesso), da sessão ainda viva.
   let pagarUrl = error === 'expirado' ? urlDeFaturaAsaas(pagar) : null
+  // 30/11: sem fatura em aberto → "Pagar assinatura" desta conta (ticket do login vencido ou sessão ainda viva).
+  let conta: ContaParaAssinar | null = null
+  if (error === 'expirado' && !pagarUrl && regularizar === '1') {
+    try { conta = await contaParaAssinar(lerTicketRegularizar((await cookies()).get(COOKIE_REGULARIZAR)?.value)) } catch { conta = null }
+  }
   if (error === 'acesso' && !pagarUrl) {
     try {
       const supabase = await getServerSupabase()
       const { data } = await supabase.auth.getUser()
-      if (data.user) pagarUrl = urlDeFaturaAsaas((await buscarAssinaturaDoUsuario(getAdminSupabase(), data.user.id))?.faturaUrl)
+      if (data.user) {
+        const a = await buscarAssinaturaDoUsuario(getAdminSupabase(), data.user.id)
+        pagarUrl = a?.status === 'cancelada' ? null : urlDeFaturaAsaas(a?.faturaUrl)
+        if (!pagarUrl) conta = await contaParaAssinar(data.user.id)
+      }
     } catch { pagarUrl = null }
   }
 
@@ -71,7 +91,7 @@ export default async function LoginPage({
         </>
       }
     >
-      <LoginCartao signIn={signIn} voltar={voltar} aviso={noticeMessage} erro={errorMessage} pagarUrl={pagarUrl} />
+      <LoginCartao signIn={signIn} voltar={voltar} aviso={noticeMessage} erro={errorMessage} pagarUrl={pagarUrl} contaParaAssinar={conta} />
     </AuthShell>
   )
 }

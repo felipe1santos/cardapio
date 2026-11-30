@@ -74,3 +74,22 @@ idempotência, token do webhook, validação do formulário (CPF/CNPJ, e-mail, u
   Super Admin; cadastro desfeito e lojista excluído cancelam a assinatura no Asaas.
 - **Exclusão definitiva** (Super Admin › Excluir dados, 0244): `plataforma_excluir_loja(uuid)` apaga tudo da loja (inclusive
   financeiro e auditoria, como postgres) e as contas de autenticação; irreversível e só com acesso já revogado/expirado.
+
+## Assinar a conta que já existe (30/11/2026)
+
+Lojas com acesso grátis ou com data definida no Super Admin (sem assinatura paga) assinam a PRÓPRIA conta, sem
+cadastro novo:
+
+- **Painel:** 7 dias antes do fim do acesso, faixa "Seu acesso termina em X dias" (só o dono) com **Assinar agora**
+  (`lib/assinatura/aviso.ts` › `avisoDeFimDoAcesso`, `components/admin/aviso-assinatura.tsx`). Cobrança gerada e não
+  paga → a faixa mostra **Pagar agora**.
+- **Login de quem já venceu:** sem fatura em aberto, o login (senha certa) grava um ticket httpOnly de 15 min
+  (`lib/assinatura/ticket.ts`) e mostra **Pagar assinatura**.
+- **Modal** (`components/auth/modal-regularizar.tsx`): plano → nome, e-mail e celular vêm da conta e podem ser editados
+  (valem só para a cobrança) + CPF/CNPJ → fatura. Action `app/(auth)/assinar/regularizar.ts` →
+  `lib/assinatura/regularizar.ts`: assinatura gravada já com `restaurante_id` e status `aguardando`; a 1ª cobrança vence
+  no dia em que o acesso acaba (ou hoje, se já venceu). Clique repetido devolve a mesma fatura; troca de plano antes de
+  pagar cria a nova e cancela a antiga.
+- **Pagamento:** o webhook vê a loja existente e só renova a conta; como o status era `aguardando`, liga as chaves do
+  plano escolhido (`loja_modulos`). A conferência no login (`reconciliar.ts`) faz o mesmo se o webhook se perder.
+- Nada mudou no Asaas (mesma chave, mesmo webhook).

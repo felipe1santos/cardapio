@@ -186,6 +186,9 @@ async function aplicarEvento(ev: EventoAsaas, deps: Dependencias): Promise<Resul
 
   // Renovação (03/11): pagou → acesso volta sozinho (reautoriza). Vitalícia (sem validade) continua sem validade.
   await repo.renovarAcesso(usuario.id, usuario.acessoExpiraEm === null ? null : validade)
+  // 30/11: loja que já existia e assinou pelo painel/login (1º pagamento) → liga as chaves do plano escolhido. Na
+  // renovação mensal de quem já paga, as chaves continuam como o Super Admin deixou.
+  if (assinatura.status === 'aguardando') await repo.ligarModulos(usuario.restauranteId, PLANOS[assinatura.plano].modulos)
   await repo.atualizarAssinatura(assinatura.id, { status: 'em_dia', ultimaCobrancaId: cobranca.id, ultimaFaturaUrl: cobranca.faturaUrl, proximoVencimento, pagoEm })
   return terminar('renovado')
 }

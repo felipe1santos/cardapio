@@ -17,6 +17,9 @@ export const FORA_DA_REGRA = [
   'components/auth/auth-shell.tsx', // telas de acesso: imagem-modelo do dono (26/10/2026) usa 700/800
   // Modal "Adquirir acesso" e cadastro da assinatura (02/11/2026): mesmo desenho do login e da seção de preços do site.
   'components/auth/modal-adquirir.tsx',
+  // 30/11/2026: cartão do plano separado do modal acima e o "Assinar agora" da conta atual (mesmo desenho).
+  'components/auth/escolha-plano.tsx',
+  'components/auth/modal-regularizar.tsx',
   'lib/assinatura/email.ts', // e-mail "acesso liberado": mesmas cores/pesos do login (não é tela)
   ...DESPACHO_DE_ROTAS(),
   ...SUPER_ADMIN(),

@@ -38,9 +38,9 @@ describe('efeitoDoEvento / cobrancaPaga', () => {
   })
 })
 
-function cenario(opcoes: { restauranteId?: string | null; acessoExpiraEm?: string | null; statusCobranca?: string; assinaturaDaCobranca?: string | null; statusAssinatura?: string } = {}) {
+function cenario(opcoes: { restauranteId?: string | null; acessoExpiraEm?: string | null; statusCobranca?: string; assinaturaDaCobranca?: string | null; statusAssinatura?: string; statusLocal?: AssinaturaRegistro['status'] } = {}) {
   const eventos = new Set<string>()
-  const assinatura: AssinaturaRegistro = { id: 'ass_1', usuarioId: 'u1', restauranteId: opcoes.restauranteId ?? null, plano: 'completo', status: 'aguardando' }
+  const assinatura: AssinaturaRegistro = { id: 'ass_1', usuarioId: 'u1', restauranteId: opcoes.restauranteId ?? null, plano: 'completo', status: opcoes.statusLocal ?? 'aguardando' }
   const usuario: UsuarioRegistro = { id: 'u1', email: 'dono@x.com', nome: 'Dono', usuario: 'dono', nomeLoja: 'Burger do Dono', restauranteId: opcoes.restauranteId ?? null, acessoExpiraEm: opcoes.acessoExpiraEm ?? null }
   const repo: Repositorio = {
     registrarEvento: vi.fn(async (e) => { if (eventos.has(e.id)) return 'repetido'; eventos.add(e.id); return 'novo' }),
@@ -178,6 +178,18 @@ describe('regras de acesso da assinatura (03/11)', () => {
     const { repo, deps } = cenario({ restauranteId: 'r1', statusAssinatura: 'INACTIVE' })
     expect(await processarEventoAsaas(evento('PAYMENT_DELETED'), deps)).toBe('cancelada')
     expect(repo.encerrarAcesso).not.toHaveBeenCalled()
+  })
+  it('30/11: loja que já existe assina pelo painel (aguardando) e paga → renova a conta atual e liga as chaves do plano', async () => {
+    const { repo, deps } = cenario({ restauranteId: 'r1', acessoExpiraEm: '2026-11-03T02:59:59.000Z', statusLocal: 'aguardando' })
+    expect(await processarEventoAsaas(pago, deps)).toBe('renovado')
+    expect(repo.criarLoja).not.toHaveBeenCalled()
+    expect(repo.renovarAcesso).toHaveBeenCalledWith('u1', '2026-12-08T02:59:59.000Z')
+    expect(repo.ligarModulos).toHaveBeenCalledWith('r1', { financeiro: true, agente_ia: true, disparos: true })
+  })
+  it('renovação mensal de quem já paga (em dia) não mexe nas chaves do Super Admin', async () => {
+    const { repo, deps } = cenario({ restauranteId: 'r1', acessoExpiraEm: '2026-11-03T02:59:59.000Z', statusLocal: 'em_dia' })
+    expect(await processarEventoAsaas(pago, deps)).toBe('renovado')
+    expect(repo.ligarModulos).not.toHaveBeenCalled()
   })
   it('renovação de loja com validade: reautoriza e grava a nova validade (pagou → volta sozinha)', async () => {
     const { repo, deps } = cenario({ restauranteId: 'r1', acessoExpiraEm: '2026-11-01T02:59:59.000Z' })

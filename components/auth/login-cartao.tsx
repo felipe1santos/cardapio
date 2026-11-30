@@ -1,8 +1,9 @@
 'use client'
 
-import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 import { authAviso, authButton } from './auth-shell'
+import { ModalRegularizar, type ContaParaAssinar } from './modal-regularizar'
 
 /** Formulário de login; a moldura é o AuthShell. */
 
@@ -63,6 +64,7 @@ export function LoginCartao({
   aviso,
   erro,
   pagarUrl = null,
+  contaParaAssinar = null,
 }: {
   signIn: (formData: FormData) => Promise<void>
   voltar: string | null
@@ -70,7 +72,11 @@ export function LoginCartao({
   erro: string | null
   /** Fatura do Asaas quando o acesso venceu (docs/ASSINATURA-ASAAS.md): botão "Pagar agora" sob o aviso. */
   pagarUrl?: string | null
+  /** 30/11: venceu sem fatura em aberto → "Pagar assinatura" abre o modal que assina ESTA conta (sem cadastro novo). */
+  contaParaAssinar?: ContaParaAssinar | null
 }) {
+  const [assinando, setAssinando] = useState(false)
+  const fecharAssinatura = useCallback(() => setAssinando(false), [])
   const [usuario, setUsuario] = useState('')
   const [verSenha, setVerSenha] = useState(false)
   const [lembrar, setLembrar] = useState(false)
@@ -105,6 +111,14 @@ export function LoginCartao({
         <p className="mb-[16px]">
           <a href={pagarUrl} target="_blank" rel="noopener noreferrer" className={authButton} data-testid="login-pagar-agora">Pagar agora</a>
         </p>
+      )}
+      {erro && !pagarUrl && contaParaAssinar && (
+        <p className="mb-[16px]">
+          <button type="button" onClick={() => setAssinando(true)} className={authButton} data-testid="login-pagar-assinatura">Pagar assinatura</button>
+        </p>
+      )}
+      {assinando && contaParaAssinar && (
+        <ModalRegularizar conta={contaParaAssinar} onFechar={fecharAssinatura} depoisDePagar="Com o pagamento confirmado, entre de novo com o seu usuário e senha de sempre." />
       )}
 
       <form action={signIn} onSubmit={aoEnviar}>
