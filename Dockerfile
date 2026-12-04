@@ -56,7 +56,9 @@ COPY package.json package-lock.json ./
 # O ffmpeg-static baixa o binário do Linux aqui (install do pacote), como no Nixpacks.
 RUN npm ci
 COPY . .
-RUN npm run build
+# Teto de heap só no build (04/12/2026): o padrão (~2 GB) estourou 2x seguidas com "Ineffective mark-compacts
+# near heap limit" no next build. A VPS tem 8 GB + swap; o container de execução segue sem esta variável.
+RUN NODE_OPTIONS=--max-old-space-size=3584 npm run build
 
 FROM node:22.11.0-bookworm-slim AS runner
 WORKDIR /app
