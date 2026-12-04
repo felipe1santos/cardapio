@@ -48,10 +48,19 @@ export function ModalAdquirir({ passoInicial = 0, planoInicial = 'completo', err
 
       {passo > 0 && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[rgba(1,30,91,0.55)] p-[16px]" style={{ fontFamily: AUTH_FONTE }} onClick={(e) => { if (e.target === e.currentTarget) fechar() }}>
-          <div role="dialog" aria-modal="true" aria-labelledby="adquirir-titulo" className="relative max-h-[calc(100dvh-32px)] w-full max-w-[460px] overflow-y-auto rounded-[8px] bg-white p-[24px] shadow-[0_24px_64px_rgba(15,23,42,0.25)] sm:p-[28px]" data-testid="adquirir-modal">
-            <button type="button" onClick={fechar} aria-label="Fechar" className="absolute right-[12px] top-[12px] flex h-[36px] w-[36px] items-center justify-center rounded-full text-[#6B7280] hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0165AD]">
+          <div role="dialog" aria-modal="true" aria-labelledby="adquirir-titulo" className={`relative max-h-[calc(100dvh-32px)] w-full ${passo === 2 ? 'max-w-[680px]' : 'max-w-[460px]'} overflow-y-auto rounded-[8px] bg-white p-[24px] shadow-[0_24px_64px_rgba(15,23,42,0.25)] sm:p-[28px]`} data-testid="adquirir-modal">
+            <button type="button" onClick={fechar} aria-label="Fechar" className={`absolute right-[12px] top-[12px] z-[1] flex h-[36px] w-[36px] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 ${passo === 2 ? 'text-white hover:bg-white/15 focus-visible:ring-white' : 'text-[#6B7280] hover:bg-[#F3F4F6] focus-visible:ring-[#0165AD]'}`}>
               <svg viewBox="0 0 24 24" className="h-[20px] w-[20px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>
+
+            {/* Passo 2 (pedido do dono, 04/12/2026): faixa verde no topo explica o que é este formulário —
+                quem chega do site (botão de plano) já deixou nome e WhatsApp lá e precisa entender o próximo passo. */}
+            {passo === 2 && (
+              <div className="-mx-[24px] -mt-[24px] mb-[20px] flex items-center justify-center gap-[10px] bg-[#16A34A] px-[56px] py-[14px] text-left text-[14px] font-semibold leading-[20px] text-white sm:-mx-[28px] sm:-mt-[28px]" data-testid="adquirir-aviso-topo">
+                <svg viewBox="0 0 24 24" className="h-[20px] w-[20px] flex-none" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z" /><path d="M9 12l2 2 4-4" /></svg>
+                <span>Preencha as informações abaixo para criar seu acesso e prosseguir para o pagamento.</span>
+              </div>
+            )}
 
             <p className="text-center text-[24px] font-extrabold leading-none tracking-[-0.03em] text-[#0165AD]">menuzia</p>
             <h2 id="adquirir-titulo" className="mt-[14px] text-center text-[20px] font-bold uppercase leading-[26px] tracking-[0.01em] text-[#1F2937]">
