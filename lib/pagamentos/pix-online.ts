@@ -429,7 +429,9 @@ async function lancarRecebimento(admin: SupabaseClient, reg: Reg, pg: PagamentoM
 async function confirmarPago(admin: SupabaseClient, reg: Reg, pg: PagamentoMp, ped: Reg, origem: string): Promise<ResultadoConferencia> {
   // A passagem acontece UMA vez: só quem acha o pedido ainda em "aguardando" muda.
   // Encomenda (pedido do dono 23/11): paga = já aceita ("em preparo"; o gatilho da 0078 carimba preparando_em).
-  const { data: mudou } = await admin.from('pedidos').update({ status: ped.encomenda === true ? 'preparando' : 'recebido', pago: true, pagamento_online: true }).eq('id', ped.id).eq('status', 'aguardando_pagamento').select('id').maybeSingle()
+  const { data: mudou, error: erroMudar } = await admin.from('pedidos').update({ status: ped.encomenda === true ? 'preparando' : 'recebido', pago: true, pagamento_online: true }).eq('id', ped.id).eq('status', 'aguardando_pagamento').select('id').maybeSingle()
+  // 04/12 (0251): o banco recusava encomenda paga → 'preparando' e o erro sumia; o pedido pago ficava fora do Kanban.
+  if (erroMudar) console.error('[pix-online] confirmar pedido', ped.id, erroMudar.message)
   if (!mudou) {
     // Achado #4 (26/10): o pedido saiu de "aguardando" entre a leitura e esta gravação. Cancelado no meio = dinheiro a
     // devolver (antes: a cobrança virava 'pago' e voltava 'ja_confirmado', sem caixa, sem alerta). Senão, outro caminho

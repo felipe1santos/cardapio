@@ -314,3 +314,16 @@ central, sem resposta automática (motivo `auto_antiga` no `whatsapp_eventos`). 
 (direito do cliente). **Como conferir:** `select direcao, round(avg(extract(epoch from criado_em-enviada_em))/60)
 from whatsapp_mensagens where criado_em > now()-interval '1 hour' group by 1` — atraso alto = reentrega.
 Teste: `lib/robo-auto/mensagem-antiga.test.ts`.
+
+## Encomenda paga online presa em "aguardando pagamento" (fora do Kanban) · 04/12/2026 · teste (0251)
+
+**O que era.** CM Doces: encomendas #5 e #6 pagas no Pix não apareceram para a loja (bolo de festa da cliente só saiu
+porque a loja perguntou no WhatsApp). Registro em `pagamentos_online` com `status_mp = approved` e `status = pendente`;
+o cron tentou confirmar 4.724 vezes.
+**Causa.** cf6d316a (23/11) passou a confirmar encomenda paga direto em `preparando`, mas o gatilho
+`pedidos_transicao_valida` (0148/0185) só deixava `aguardando_pagamento → recebido`. O banco recusava
+(`transicao_invalida:aguardando_pagamento>preparando`) e `confirmarPago` ignorava o erro do update.
+**Correção.** 0251: ramo `aguardando_pagamento → preparando` só para servidor + pago + encomenda; `confirmarPago`
+registra o erro do update. **Regra:** status novo gravado pelo código → conferir o gatilho de transição no mesmo PR.
+**Como conferir:** `select count(*) from pagamentos_online where status='pendente' and status_mp='approved'` = 0.
+Teste: `supabase/migrations/0251_encomenda_paga_vai_para_preparando.test.ts`.
