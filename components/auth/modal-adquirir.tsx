@@ -62,18 +62,32 @@ export function ModalAdquirir({ passoInicial = 0, planoInicial = 'completo', err
               </div>
             )}
 
-            <p className="text-center text-[24px] font-extrabold leading-none tracking-[-0.03em] text-[#0165AD]">menuzia</p>
-            <h2 id="adquirir-titulo" className="mt-[14px] text-center text-[20px] font-bold uppercase leading-[26px] tracking-[0.01em] text-[#1F2937]">
-              {passo === 1 ? 'Escolha o plano' : 'Seus dados'}
-            </h2>
+            {passo === 1 && (
+              <>
+                <p className="text-center text-[24px] font-extrabold leading-none tracking-[-0.03em] text-[#0165AD]">menuzia</p>
+                <h2 id="adquirir-titulo" className="mt-[14px] text-center text-[20px] font-bold uppercase leading-[26px] tracking-[0.01em] text-[#1F2937]">
+                  Escolha o plano
+                </h2>
+                <EscolhaPlano plano={plano} setPlano={setPlano} onEscolher={() => setPasso(2)} />
+              </>
+            )}
 
-            {passo === 1 && <EscolhaPlano plano={plano} setPlano={setPlano} onEscolher={() => setPasso(2)} />}
-
+            {/* Passo 2 (pedido do dono, 04/12/2026): logomarca à esquerda e, ao lado, o que acontece depois do pagamento;
+                "trocar" o plano virou ícone de troca. */}
             {passo === 2 && (
               <>
-                <p className="mt-[8px] text-center text-[14px] leading-[20px] text-[#6B7280]">
-                  Plano <strong className="text-[#1F2937]">{PLANOS[plano].nome}</strong> · R$ {PLANOS[plano].valor}/mês ·{' '}
-                  <button type="button" onClick={() => setPasso(1)} className={authLink}>trocar</button>
+                <div className="flex items-center gap-[14px]" data-testid="adquirir-cabecalho">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src="/icon-192.png" alt="Menuzia" width={56} height={56} className="h-[56px] w-[56px] flex-none rounded-full" />
+                  <h2 id="adquirir-titulo" className="text-[14px] font-semibold leading-[20px] text-[#1F2937]">
+                    Assim que fizer o pagamento, você recebe acesso automático ao sistema e a confirmação das credenciais de acesso no seu e-mail e também no WhatsApp.
+                  </h2>
+                </div>
+                <p className="mt-[14px] flex items-center justify-center gap-[6px] text-center text-[14px] leading-[20px] text-[#6B7280]">
+                  <span>Plano <strong className="text-[#1F2937]">{PLANOS[plano].nome}</strong> · R$ {PLANOS[plano].valor}/mês</span>
+                  <button type="button" onClick={() => setPasso(1)} aria-label="Trocar plano" title="Trocar plano" data-testid="adquirir-trocar-plano" className="flex h-[32px] w-[32px] items-center justify-center rounded-full text-[#0165AD] hover:bg-[#E0F2FE] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0165AD]">
+                    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M17 3l4 4-4 4" /><path d="M3 7h18" /><path d="M7 21l-4-4 4-4" /><path d="M21 17H3" /></svg>
+                  </button>
                 </p>
                 <div className="mt-[20px]">
                   <CamposAssinatura plano={plano} origem="login" erro={erro} />
