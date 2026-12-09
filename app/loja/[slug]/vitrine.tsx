@@ -5351,7 +5351,7 @@ export default function Vitrine({ slug, restauranteInicial }: { slug: string; re
                 <button
                   onClick={addToCart}
                   disabled={!gruposValidos || cabeNaFicha === 0}
-                  className={['flex flex-1 items-center justify-between rounded-lg px-5 py-3.5 text-[15px] font-semibold text-white transition-all', gruposValidos ? 'bg-[var(--tema-dark)] shadow-sm hover:brightness-90 active:scale-[0.98]' : 'cursor-not-allowed bg-border'].join(' ')}
+                  className={['flex flex-1 items-center justify-between rounded-lg px-5 py-3.5 text-[15px] font-semibold text-white transition-all', gruposValidos && cabeNaFicha !== 0 ? 'bg-[var(--tema-dark)] shadow-sm hover:brightness-90 active:scale-[0.98]' : 'cursor-not-allowed bg-border'].join(' ')}
                 >
                   <span>{editingLineKey ? 'Salvar alterações' : 'Adicionar'}</span>
                   <span>{brl(unitPrice * qty)}</span>
