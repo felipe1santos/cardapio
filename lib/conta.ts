@@ -129,6 +129,8 @@ export function mensagemDeErroConta(bruto: string | null | undefined): string {
     caixa_fechado: 'O caixa está fechado. Abra o caixa (Financeiro › Caixa) para receber.',
     troco_menor_que_total: `O troco tem que ser para mais que o total da conta (${reais}).`,
     ja_cancelado: 'Este lançamento já foi cancelado.',
+    // Estoque (0252): o gatilho já manda a frase pronta ("Só restam 2 de …", "… esgotou.").
+    estoque_insuficiente: detalhe || 'Estoque insuficiente.',
     // Mesa (0071).
     comanda_aberta: 'Esta mesa tem conta aberta. Feche, transfira ou cancele a conta antes.',
     mesa_com_historico: 'Esta mesa tem histórico de contas e não pode ser excluída. Desative-a.',

@@ -25,6 +25,7 @@ import {
   Route,
   Bike,
   DoorOpen,
+  Plus,
 } from 'lucide-react'
 import { PainelPedido } from '@/components/pedidos/painel-pedido'
 import { PEDIDO_SELECT, buscarPedidosPorIds, mapPedido } from '@/lib/queries/pedidos'
@@ -72,6 +73,9 @@ import { formatarReal } from '@/lib/moeda'
 import { ICONES } from '@/lib/icones-painel'
 import { pedidoLiberado, textoAgendado } from '@/lib/agendamento'
 import { avisoSemMotoboy } from '@/lib/motoboy/aviso'
+import { filtrarEncomendas, lerFiltro, type FiltroEncomendas } from '@/lib/encomenda-filtro'
+import { FiltroEncomendasBotao, SeloFiltroEncomendas } from '@/components/pedidos/filtro-encomendas'
+import { carregarCatalogoNovoPedido, NovoPedidoModal, type CatalogoNovoPedido } from '@/components/pedidos/novo-pedido-modal'
 import { CarregandoPagina } from '@/components/admin/barra-carregamento'
 
 /** Janela que junta os eventos de um pedido (status, notificação, coordenadas…) numa busca só (achado #5). */
@@ -298,6 +302,8 @@ export default function PedidosPage() {
   // Encomendas (0250): entram no Kanban na hora e ficam até a loja avançar; o operador esconde para não atrapalhar
   // os pedidos do dia (preferência do aparelho).
   const [mostrarEncomendas, setMostrarEncomendas] = useState(true)
+  // Filtro por data da coluna Encomendas (09/12): só filtra o que já está carregado; guardado na aba.
+  const [filtroEnc, setFiltroEnc] = useState<FiltroEncomendas>({ tipo: 'todas' })
   const [showStats, setShowStats] = useState(true)
   // Realtime e o poll de 8s podem disparar refetch() quase ao mesmo tempo; sem
   // isso, a resposta mais lenta pode resolver depois e sobrescrever o estado
@@ -366,6 +372,7 @@ export default function PedidosPage() {
     setShowCol4(localStorage.getItem('menuzia:kanban-col4') === '1')
     setShowStats(localStorage.getItem('menuzia:kanban-stats') !== '0')
     setMostrarEncomendas(localStorage.getItem('menuzia:kanban-encomendas') !== '0')
+    setFiltroEnc(lerFiltro(sessionStorage.getItem('menuzia:kanban-encomendas-filtro')))
   }, [])
 
 
@@ -515,6 +522,11 @@ export default function PedidosPage() {
       localStorage.setItem('menuzia:kanban-encomendas', next ? '1' : '0')
       return next
     })
+  }
+
+  function mudarFiltroEnc(f: FiltroEncomendas) {
+    setFiltroEnc(f)
+    sessionStorage.setItem('menuzia:kanban-encomendas-filtro', JSON.stringify(f))
   }
 
   function toggleCol4() {
@@ -824,6 +836,30 @@ export default function PedidosPage() {
   }, [supabase])
   const podeEntregarRota = !!papelPainel && podeNotificarCanal(papelPainel, 'delivery')
   const podeNaoEntregar = !!papelPainel && pode(papelPainel, 'pedidos.delivery.cancelar')
+  // Novo pedido (09/12): atalho do balcão do PDV — mesmas permissões de abrir e lançar no balcão.
+  const podeNovoPedido = !!papelPainel && pode(papelPainel, 'balcao.abrir') && pode(papelPainel, 'balcao.lancar')
+  const [novoPedidoAberto, setNovoPedidoAberto] = useState(false)
+  const [catalogoNovo, setCatalogoNovo] = useState<CatalogoNovoPedido | null>(null)
+  const [erroCatalogoNovo, setErroCatalogoNovo] = useState<string | null>(null)
+  const carregandoCatalogoNovo = useRef(false)
+
+  /** Abre o Novo pedido; o cardápio é lido só na primeira vez (fica em memória enquanto a tela estiver aberta). */
+  function abrirNovoPedido() {
+    setNovoPedidoAberto(true)
+    if (catalogoNovo || carregandoCatalogoNovo.current) return
+    carregandoCatalogoNovo.current = true
+    setErroCatalogoNovo(null)
+    carregarCatalogoNovoPedido(supabase)
+      .then(setCatalogoNovo)
+      .catch(() => setErroCatalogoNovo('Não foi possível carregar o cardápio. Feche e abra de novo.'))
+      .finally(() => { carregandoCatalogoNovo.current = false })
+  }
+
+  function aoLancarNovoPedido(numero: number, aviso: string | null) {
+    setNovoPedidoAberto(false)
+    setAvisoSaida(aviso ? { tom: 'alerta', texto: aviso } : { tom: 'ok', texto: `Pedido #${numero} lançado.` })
+    if (restauranteId) refetch(restauranteId)
+  }
 
   /** Em trânsito → Entregue: a MESMA chamada da tela Pedidos (entregarPedidoEmRota + aviso ao cliente). */
   async function entregueDaRota(p: Pedido) {
@@ -1317,9 +1353,10 @@ export default function PedidosPage() {
         )}
 
         {/* Encomendas (0250): mostrar/esconder a coluna das encomendas. */}
-        {orders.some((o) => o.encomenda) && (
+        {/* Novo pedido (09/12): na mesma linha, à direita (verde). */}
+        {(orders.some((o) => o.encomenda) || podeNovoPedido) && (
           <div className="flex items-center gap-2">
-            <button
+            {orders.some((o) => o.encomenda) && <button
               type="button"
               onClick={alternarEncomendas}
               aria-pressed={mostrarEncomendas}
@@ -1328,8 +1365,22 @@ export default function PedidosPage() {
             >
               {mostrarEncomendas ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               {mostrarEncomendas ? 'Esconder encomendas' : 'Mostrar encomendas'} ({orders.filter((o) => o.encomenda).length})
-            </button>
+            </button>}
+            {podeNovoPedido && (
+              <button
+                type="button"
+                onClick={abrirNovoPedido}
+                className="group ml-auto inline-flex h-[30px] items-center gap-1.5 rounded-menuzia bg-[#16A34A] px-3 text-[12px] font-semibold uppercase tracking-wide text-white shadow-[0_1px_2px_rgba(22,163,74,0.35)] transition-all duration-150 hover:-translate-y-px hover:bg-[#15803D] hover:shadow-[0_4px_12px_rgba(22,163,74,0.35)] active:translate-y-0 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#16A34A] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                data-testid="kanban-novo-pedido"
+              >
+                <Plus className="h-4 w-4 transition-transform duration-200 group-hover:rotate-90 motion-reduce:transition-none" aria-hidden />
+                Novo pedido
+              </button>
+            )}
           </div>
+        )}
+        {novoPedidoAberto && (
+          <NovoPedidoModal catalogo={catalogoNovo} erroCatalogo={erroCatalogoNovo} onFechar={() => setNovoPedidoAberto(false)} onLancado={aoLancarNovoPedido} />
         )}
 
         {/* Board */}
@@ -1338,7 +1389,7 @@ export default function PedidosPage() {
         <div className={`grid flex-1 grid-cols-1 gap-2.5 max-lg:flex max-lg:flex-col max-lg:overflow-y-auto ${detail ? `lg:overflow-x-auto lg:overflow-y-hidden ${GRADE_COM_PAINEL[colunasQuadro.length + (showCol4 ? 1 : 0)]}` : `overflow-hidden ${GRADE[colunasQuadro.length + (showCol4 ? 1 : 0)]}`}`} data-testid="kanban-quadro">
           {colunasQuadro.map((coluna) => {
             const colOrders = coluna === 'encomendas'
-              ? orders.filter((o) => o.encomenda).sort((a, b) => String(a.agendadoPara).localeCompare(String(b.agendadoPara)))
+              ? filtrarEncomendas(orders.filter((o) => o.encomenda), filtroEnc).sort((a, b) => String(a.agendadoPara).localeCompare(String(b.agendadoPara)))
               : orders.filter((o) => colunaDe(o) === coluna && !o.encomenda)
             const cfg = coluna === 'encomendas' ? COLUNA_ENCOMENDAS : COLUNA_CONFIG[coluna]
             return (
@@ -1348,6 +1399,12 @@ export default function PedidosPage() {
                 <div className={`flex items-center gap-2 px-2.5 py-2 ${coluna === 'encomendas' ? 'bg-[#7E22CE]' : ''}`}>
                   <span className={`grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[10.5px] font-semibold ${coluna === 'encomendas' ? 'bg-white text-[#7E22CE]' : `text-white ${cfg.headerBg}`}`} data-testid={`coluna-${coluna}-contador`}>{colOrders.length}</span>
                   <h3 className={`text-[12.5px] font-semibold ${coluna === 'encomendas' ? 'text-white' : 'text-[#374151]'}`}>{cfg.label}</h3>
+                  {coluna === 'encomendas' && (
+                    <>
+                      <SeloFiltroEncomendas filtro={filtroEnc} onLimpar={() => mudarFiltroEnc({ tipo: 'todas' })} />
+                      <FiltroEncomendasBotao encomendas={orders.filter((o) => o.encomenda)} filtro={filtroEnc} onFiltro={mudarFiltroEnc} />
+                    </>
+                  )}
                 </div>
                 <div className={`flex-1 space-y-1.5 overflow-y-auto px-2 pb-2 max-lg:overflow-visible ${comRotas ? 'pb-20' : ''}`}>
                   {colOrders.map((order) => {
@@ -1414,7 +1471,7 @@ export default function PedidosPage() {
                       />
                     )
                   })}
-                  {colOrders.length === 0 && <ColunaVazia Icon={cfg.EmptyIcon} titulo={cfg.emptyTitle} />}
+                  {colOrders.length === 0 && <ColunaVazia Icon={cfg.EmptyIcon} titulo={coluna === 'encomendas' && filtroEnc.tipo !== 'todas' ? 'Nenhuma encomenda nesta data' : cfg.emptyTitle} />}
                 </div>
               </div>
             )

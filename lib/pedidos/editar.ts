@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { canalDoPedido, precificarLinhas, type LinhaPedidoGravada, type NovoPedidoItemInput } from '@/lib/queries/pedidos'
 import { resolverFrete, type EnderecoFrete } from '@/lib/frete'
+import { mensagemErroEstoque } from '@/lib/estoque'
 import { calcularDesconto } from '@/lib/fidelidade-regras'
 import { gravarCoordenadasDoPedido } from '@/lib/mapa/coordenadas-pedidos'
 import { registrarAuditoria } from '@/lib/auditoria'
@@ -209,12 +210,13 @@ export async function editarPedido(admin: SupabaseClient, p: {
   }
   for (const a of itens.atualizar) {
     const { error: e } = await admin.from('pedido_itens').update({ ...(a.quantidade !== undefined ? { quantidade: a.quantidade } : {}), ...(a.observacao !== undefined ? { observacao: a.observacao } : {}) }).eq('id', a.id).eq('pedido_id', pedidoId)
-    if (e) throw e
+    // Estoque (0252): aumentar a quantidade além do que sobrou é recusado pelo gatilho do banco.
+    if (e) throw mensagemErroEstoque(e.message) ? new EdicaoError(mensagemErroEstoque(e.message)!, 409) : e
   }
   if (novasLinhas.length) {
     // Ids das linhas novas entram no histórico (o card e o painel marcam o item como "adicionado").
     const { data: inseridas, error: e } = await admin.from('pedido_itens').insert(novasLinhas.map((l) => ({ ...l, pedido_id: pedidoId }))).select('id')
-    if (e) throw e
+    if (e) throw mensagemErroEstoque(e.message) ? new EdicaoError(mensagemErroEstoque(e.message)!, 409) : e
     const adicionadas = alteracoes.filter((a): a is Extract<AlteracaoPedido, { tipo: 'item_adicionado' }> => a.tipo === 'item_adicionado')
     ;((inseridas ?? []) as { id: string }[]).forEach((l, i) => { if (adicionadas[i]) adicionadas[i].itemId = l.id })
   }

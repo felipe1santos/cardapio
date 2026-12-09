@@ -45,6 +45,7 @@ import { MenuAcoesCelular } from '@/components/ui/menu-acoes-celular'
 import { AvisoCaixa } from '@/components/financeiro/aviso-caixa'
 import { useEstadoSessao } from '@/lib/sessao-cliente'
 import { itensNaOrdemDoCardapio } from '@/lib/ordem-cardapio'
+import { podeVenderPeloEstoque } from '@/lib/estoque'
 import { CarregandoPagina } from '@/components/admin/barra-carregamento'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -472,7 +473,7 @@ export default function PdvPage() {
         if (cancelled) return
 
         // Ordem do Gestor (0101): categoria e, dentro dela, a posição do item.
-        setItens(itensNaOrdemDoCardapio(gruposData, itensData).filter((i) => i.status === 'disponivel'))
+        setItens(itensNaOrdemDoCardapio(gruposData, itensData).filter((i) => i.status === 'disponivel' && podeVenderPeloEstoque(i.estoque)))
         setGrupos(gruposData)
         setTamanhosPizza(tamanhosData)
         setBordasPizza(bordasData)

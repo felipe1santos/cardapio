@@ -73,6 +73,8 @@ import { FichaPreparoForm } from '@/components/admin/ficha-preparo-form'
 import { etiquetasTopoLigadas, motivoTagPersonalizadaInvalida } from '@/lib/etiquetas-vitrine'
 import { PilhaToasts, useToasts } from '@/components/admin/toasts'
 import { ToggleSwitch } from '@/components/admin/campos-ajustes'
+import { EstoqueItemForm, SeloEstoque } from '@/components/cardapio/estoque-item'
+import type { AoZerar, EstoqueCadastro } from '@/lib/estoque'
 import { resumoAgenda } from '@/lib/promocao-agenda'
 import { FotosDoItem } from '@/components/admin/cardapio/fotos-item'
 import { VideoDaVitrine } from '@/components/admin/video-vitrine'
@@ -146,6 +148,11 @@ interface ItemFormState {
   encomendaLigada: boolean
   encomendaPrazo: string
   encomendaAntecipado: boolean
+  /** Estoque (0252). `estoqueQtdInicial` = o que veio do banco: salvar sem mudar o número não sobrescreve vendas. */
+  estoqueLigado: boolean
+  estoqueQtd: string
+  estoqueQtdInicial: string
+  estoqueAoZerar: AoZerar
 }
 
 type AbaProduto = 'info' | 'complementos' | 'disponibilidade' | 'etiquetas' | 'ficha' | 'custo'
@@ -171,6 +178,7 @@ function blankForm(grupoId: string | null): ItemFormState {
     promoLigada: false, promocaoInicio: '', promocaoFim: '', promocaoDias: [], promocaoHoraInicio: '', promocaoHoraFim: '',
     imagensExtras: [], video: null, precoCusto: '', codigoPdv: '', codigoInterno: '',
     encomendaLigada: false, encomendaPrazo: String(PRAZO_ENCOMENDA_PADRAO), encomendaAntecipado: false,
+    estoqueLigado: false, estoqueQtd: '', estoqueQtdInicial: '', estoqueAoZerar: 'esgotado',
     // Item novo nasce nos dois canais: é o comportamento de sempre e o default da 0069.
     disponivelDelivery: true, disponivelSalao: true,
   }
@@ -219,9 +227,14 @@ function formFromItem(item: ItemCardapio): ItemFormState {
     video: item.video ?? null,
     // Custo e códigos chegam depois (consulta à parte, só gestor).
     precoCusto: '', codigoPdv: '', codigoInterno: '',
-    encomendaLigada: !!item.encomenda,
+    // A chave do cadastro, não a encomenda "efetiva" (estoque zerado em modo encomenda também é encomenda — 0252).
+    encomendaLigada: item.encomendaFixa ?? !!item.encomenda,
     encomendaPrazo: String(item.encomenda?.prazoHoras ?? PRAZO_ENCOMENDA_PADRAO),
-    encomendaAntecipado: item.encomenda?.pagamentoAntecipado === true,
+    encomendaAntecipado: (item.encomendaFixa ?? !!item.encomenda) && item.encomenda?.pagamentoAntecipado === true,
+    estoqueLigado: !!item.estoque,
+    estoqueQtd: item.estoque ? String(item.estoque.qtd) : '',
+    estoqueQtdInicial: item.estoque ? String(item.estoque.qtd) : '',
+    estoqueAoZerar: item.estoque?.aoZerar ?? 'esgotado',
   }
 }
 
@@ -1127,6 +1140,22 @@ export default function CardapioPage() {
       if (!/^\d+$/.test(prazo) || Number(prazo) < 1 || Number(prazo) > 720) { setError('Prazo mínimo da encomenda: informe horas inteiras, de 1 a 720.'); return false }
       encomenda = { prazoHoras: Number(prazo), pagamentoAntecipado: form.encomendaAntecipado }
     }
+    // Estoque (0252). A quantidade só vai se mudou (ou se o controle acabou de ser ligado): salvar o item com o
+    // formulário aberto há tempo não pode desfazer as vendas que entraram nesse meio tempo.
+    let estoque: EstoqueCadastro | null = null
+    if (form.estoqueLigado) {
+      const q = form.estoqueQtd.trim()
+      if (!/^\d+$/.test(q) || Number(q) > 99999) { setError('Estoque: informe a quantidade disponível (número inteiro, 0 ou mais).'); return false }
+      const ligouAgora = !items.find((i) => i.id === form.id)?.estoque
+      const aoZerar: AoZerar = form.encomendaLigada && form.estoqueAoZerar === 'encomenda' ? 'esgotado' : form.estoqueAoZerar
+      let prazoEncomendaHoras: number | undefined
+      if (aoZerar === 'encomenda' && !form.encomendaLigada) {
+        const prazo = form.encomendaPrazo.trim()
+        if (!/^\d+$/.test(prazo) || Number(prazo) < 1 || Number(prazo) > 720) { setError('Prazo mínimo da encomenda: informe horas inteiras, de 1 a 720.'); return false }
+        prazoEncomendaHoras = Number(prazo)
+      }
+      estoque = { aoZerar, ...(ligouAgora || q !== form.estoqueQtdInicial ? { qtd: Number(q) } : {}), ...(prazoEncomendaHoras !== undefined ? { prazoEncomendaHoras } : {}) }
+    }
     // Pausado só por falta de preço e agora com tamanho precificado: volta a vender.
     const tamanhoComPreco = (form.id ? items.find((i) => i.id === form.id)?.tamanhos ?? [] : []).some((t) => t.preco > 0)
     const statusFinal: StatusItem = pausadoAteTerPreco && tamanhoComPreco ? 'disponivel' : form.status
@@ -1168,6 +1197,7 @@ export default function CardapioPage() {
         disponivelDelivery: form.disponivelDelivery,
         disponivelSalao: form.disponivelSalao,
         encomenda,
+        estoque,
         etiquetas: {
           novidade: form.novidade,
           novidadeDias: Number(form.novidadeDias) || 30,
@@ -1208,7 +1238,8 @@ export default function CardapioPage() {
         if (eg) toasts.mostrar('erro', 'Produto salvo, mas o custo/códigos não. Tente de novo.')
         else setGestaoExiste(true)
       }
-      const depois = { ...form, id: salvo.id, status: salvo.status, promocaoPreco: promoValor === null ? (form.promoLigada ? form.promocaoPreco : '') : dinheiro(promoValor), promoLigada: promoValor !== null || (form.promoLigada && form.tipoItem === 'pizza') }
+      const qtdSalva = salvo.estoque ? String(salvo.estoque.qtd) : ''
+      const depois = { ...form, id: salvo.id, status: salvo.status, estoqueQtd: form.estoqueLigado ? qtdSalva : form.estoqueQtd, estoqueQtdInicial: qtdSalva, promocaoPreco: promoValor === null ? (form.promoLigada ? form.promocaoPreco : '') : dinheiro(promoValor), promoLigada: promoValor !== null || (form.promoLigada && form.tipoItem === 'pizza') }
       setForm(depois)
       setFormSalvo(JSON.stringify(depois))
       if (pausadoAteTerPreco && statusFinal === 'disponivel') setPausadoAteTerPreco(false)
@@ -1959,7 +1990,10 @@ export default function CardapioPage() {
                           />
                         </td>
                         <td className="border-b border-border px-3.5 py-3">
-                          <StatusBadge status={item.status} />
+                          <div className="flex flex-wrap items-center gap-1">
+                            <StatusBadge status={item.status} />
+                            <SeloEstoque estoque={item.estoque} />
+                          </div>
                           {/* "Disponível" que o cliente não vê: dia, categoria, canal ou horário (caso Ferraz, 02/11). */}
                           {(() => {
                             const motivo = motivoVitrine(item)
@@ -2011,7 +2045,12 @@ export default function CardapioPage() {
                           ? <img src={item.imagemThumbUrl ?? item.imagemUrl!} alt={item.nome} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                           : <svg viewBox="0 0 24 24" className="h-[46px] w-[46px] fill-text-subtle/50"><path d="M12 6c-3.87 0-7 2.46-7 5.5 0 .5.09.98.26 1.43.07.2.27.32.49.27.21-.05.34-.26.3-.47A4 4 0 017 11.5C7 9.57 9.24 8 12 8s5 1.57 5 3.5c0 .42-.07.82-.2 1.2-.05.21.08.42.29.47.22.05.42-.07.49-.27.17-.45.26-.93.26-1.4C19 8.46 15.87 6 12 6zM4 15h16v2H4zm0 3h16v2H4z" /></svg>
                         }
-                        {item.status !== 'disponivel' && <div className="absolute left-2 top-2"><StatusBadge status={item.status} /></div>}
+                        {(item.status !== 'disponivel' || item.estoque) && (
+                          <div className="absolute left-2 top-2 flex flex-wrap gap-1">
+                            {item.status !== 'disponivel' && <StatusBadge status={item.status} />}
+                            <SeloEstoque estoque={item.estoque} />
+                          </div>
+                        )}
                       </div>
                       <div className="flex flex-1 flex-col gap-1.5 p-3 max-sm:gap-1 max-sm:p-2">
                         <div className="flex items-center gap-1.5 max-sm:gap-0.5">
@@ -2643,6 +2682,14 @@ export default function CardapioPage() {
                 })}
               </div>
             </div>
+                  {/* Estoque (0252): caixinha "Definir estoque"; marcada abre quantidade e o que fazer ao zerar. */}
+                  <EstoqueItemForm
+                    estado={form}
+                    onMudar={(patch) => setForm((p) => ({ ...p, ...patch }))}
+                    encomendaFixa={form.encomendaLigada}
+                    prazoEncomenda={form.encomendaPrazo}
+                    onPrazoEncomenda={(v) => setForm((p) => ({ ...p, encomendaPrazo: v }))}
+                  />
                   {/* Por encomenda (0250): pedido separado, com data escolhida pelo cliente. */}
                   <div className="space-y-3" data-testid="produto-encomenda">
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-text-subtle">Por encomenda</div>

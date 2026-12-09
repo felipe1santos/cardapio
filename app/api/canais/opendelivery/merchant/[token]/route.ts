@@ -4,6 +4,7 @@ import { buscarConfigPorWebhookToken } from '@/lib/canais/config'
 import { listarCardapioPublico, type ComplementoItem, type ItemCardapio } from '@/lib/queries/cardapio'
 import { buscarConfigLoja } from '@/lib/queries/ajustes'
 import { turnosDoDia } from '@/lib/timezone'
+import { situacaoEstoque } from '@/lib/estoque'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,7 +47,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ token: str
   for (const g of grupos) {
     const ofertas: string[] = []
     for (const it of g.itens as (ItemCardapio & { complementos?: ComplementoItem[] })[]) {
-      if (it.status !== 'disponivel') continue
+      // Estoque zerado (0252) não vai para o app; em modo encomenda também não (o app não tem data de encomenda).
+      if (it.status !== 'disponivel' || (situacaoEstoque(it.estoque) !== 'livre' && situacaoEstoque(it.estoque) !== 'tem')) continue
       const idOferta = `oferta-${it.id}`
       const grupoOpcoesIds: string[] = []
       const comps = (it.complementos ?? []).filter((c) => !(c as { pausado?: boolean }).pausado)

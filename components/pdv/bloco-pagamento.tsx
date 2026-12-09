@@ -33,22 +33,36 @@ const MARCA = <CheckCircle weight="fill" className="absolute right-1.5 top-1.5 h
 const PILULA = (sel: boolean) => `h-[48px] min-w-[64px] rounded-[8px] border-2 px-3 text-[15px] font-semibold transition-all active:scale-[0.97] ${sel ? 'border-[var(--pdv-azul)] bg-[var(--pdv-azul)] text-white' : 'border-transparent bg-[var(--pdv-azul-suave)] text-[var(--pdv-azul)]'}`
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
-export function BlocoPagamento({ comandaId, subtotalCarrinho, versao, onMudar }: {
+export interface InfoPagamentoPdv { tipo: string; entrega: boolean; totalAtual: number; taxaPendente: number; formas: EscolhaPdv[]; atual: PagamentoPdv | null }
+
+export function BlocoPagamento({ comandaId, subtotalCarrinho, versao, onMudar, infoFixa }: {
   comandaId: string | null
   subtotalCarrinho: number
   /** Muda depois de cada lançamento: relê o total da conta. */
   versao: number
   onMudar: (e: EstadoPagamentoPdv) => void
+  /** Novo pedido do Kanban (09/12): a conta ainda não existe; a tela passa o que sabe e nada é buscado. */
+  infoFixa?: InfoPagamentoPdv | null
 }) {
-  const [info, setInfo] = useState<{ tipo: string; entrega: boolean; totalAtual: number; taxaPendente: number; formas: EscolhaPdv[]; atual: PagamentoPdv | null } | null>(null)
+  const [info, setInfo] = useState<InfoPagamentoPdv | null>(null)
   const [escolha, setEscolha] = useState<EscolhaPdv | null>(null)
   const [precisaTroco, setPrecisaTroco] = useState<boolean | null>(null)
   const [trocoTxt, setTrocoTxt] = useState('')
   // "Cobrar agora" registra o pagamento junto com o lançamento; o padrão é receber depois (como sempre foi).
   const [cobrarAgora, setCobrarAgora] = useState(false)
 
+  // Novo pedido do Kanban: só o que muda de fato (entrega, taxa, formas) — o pai monta o objeto a cada render.
+  const chaveFixa = infoFixa ? `${infoFixa.entrega}|${infoFixa.taxaPendente}|${infoFixa.formas.join(',')}` : null
+  useEffect(() => {
+    if (infoFixa) setInfo(infoFixa)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveFixa])
+
+  // Com `infoFixa` (Novo pedido do Kanban) nada é buscado; usar só a presença, não o objeto (muda a cada render).
+  const semBusca = infoFixa !== undefined
   useEffect(() => {
     let vivo = true
+    if (semBusca) return
     setInfo(null)
     if (!comandaId) return
     void fetch(`/api/admin/pdv/pagamento?comandaId=${comandaId}`, { cache: 'no-store' }).then(async (r) => {
@@ -64,7 +78,7 @@ export function BlocoPagamento({ comandaId, subtotalCarrinho, versao, onMudar }:
       setCobrarAgora(false)
     }).catch(() => {})
     return () => { vivo = false }
-  }, [comandaId, versao])
+  }, [comandaId, versao, semBusca])
 
   const exige = info?.tipo === 'balcao'
   const total = Math.round(((info?.totalAtual ?? 0) + (info?.taxaPendente ?? 0) + subtotalCarrinho) * 100) / 100

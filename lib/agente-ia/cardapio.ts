@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { normalizarTexto } from '@/lib/robo-auto/classificador'
 import { promocaoVigente } from '@/lib/promocao-agenda'
 import { itemDisponivelHoje } from '@/lib/timezone'
+import { estoqueDoItem, podeVenderPeloEstoque } from '@/lib/estoque'
 
 export interface GrupoIa { nome: string; obrigatorio: boolean; min: number; max: number; opcoes: { nome: string; preco: number; pausado: boolean }[] }
 export interface ItemIa {
@@ -44,7 +45,7 @@ export async function carregarCardapioIa(admin: SupabaseClient, restauranteId: s
     admin
       .from('itens_cardapio')
       .select(`id, nome, descricao, preco, promocao_preco, promocao_inicio, promocao_fim, promocao_dias, promocao_hora_inicio, promocao_hora_fim,
-        status, tipo_item, dias_disponiveis, disponivel_delivery, posicao,
+        status, tipo_item, dias_disponiveis, disponivel_delivery, posicao, estoque_controlado, estoque_qtd, estoque_ao_zerar,
         grupos_cardapio ( nome, posicao ),
         item_complementos ( nome, preco, pausado, grupo_id, posicao ),
         grupos_item_complementos ( id, nome, obrigatorio, min_escolhas, max_escolhas, posicao ),
@@ -66,7 +67,8 @@ export async function carregarCardapioIa(admin: SupabaseClient, restauranteId: s
       const grupoCat = i.grupos_cardapio as { nome?: string; posicao?: number } | null
       const gruposDb = ((i.grupos_item_complementos ?? []) as Linha[]).sort((a, b) => num(a.posicao) - num(b.posicao))
       const comps = ((i.item_complementos ?? []) as Linha[]).sort((a, b) => num(a.posicao) - num(b.posicao))
-      const status = String(i.status ?? 'disponivel')
+      // Estoque zerado (0252) conta como esgotado para o robô (em modo encomenda continua à venda).
+      const status = podeVenderPeloEstoque(estoqueDoItem(i)) ? String(i.status ?? 'disponivel') : 'esgotado'
       return {
         id: String(i.id),
         nome: String(i.nome ?? ''),

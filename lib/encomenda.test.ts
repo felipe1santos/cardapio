@@ -114,6 +114,14 @@ describe('itemEncomendaDaLinha', () => {
       .toEqual({ encomenda: true, prazoHoras: 48, pagamentoAntecipado: true })
     expect(itemEncomendaDaLinha(undefined)).toEqual({ encomenda: false, prazoHoras: 24, pagamentoAntecipado: false })
   })
+  it('estoque (0252): zerado com "aceitar por encomenda" vira encomenda; com estoque ou outro modo, não', () => {
+    const base = { encomenda: false, encomenda_prazo_horas: 12, estoque_controlado: true, estoque_ao_zerar: 'encomenda' }
+    expect(itemEncomendaDaLinha({ ...base, estoque_qtd: 0 }).encomenda).toBe(true)
+    expect(itemEncomendaDaLinha({ ...base, estoque_qtd: 0 }).prazoHoras).toBe(12)
+    expect(itemEncomendaDaLinha({ ...base, estoque_qtd: 1 }).encomenda).toBe(false)
+    expect(itemEncomendaDaLinha({ ...base, estoque_qtd: 0, estoque_ao_zerar: 'esgotado' }).encomenda).toBe(false)
+    expect(itemEncomendaDaLinha({ ...base, estoque_qtd: 0, estoque_controlado: false }).encomenda).toBe(false)
+  })
 })
 
 describe('encomendaDoItem / colunasEncomenda', () => {

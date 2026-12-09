@@ -9,6 +9,7 @@
  * - Algum item com pagamento antecipado = o pedido só sai com pagamento online.
  */
 import type { ConfigAgendamento } from './agendamento'
+import { estoqueDoItem, estoqueViraEncomenda } from './estoque'
 
 export interface ItemEncomenda {
   encomenda: boolean
@@ -108,11 +109,15 @@ export function lembreteDevido(agendadoPara: string, criadoEm: string, agora: Da
   return falta <= LEMBRETE_JANELA_H * 3600_000 && falta > LEMBRETE_MINIMO_H * 3600_000 && t - c >= LEMBRETE_FOLGA_H * 3600_000
 }
 
-/** Linha de itens_cardapio (colunas da 0250) → regra do item. Coluna ausente/linha nula = item comum. */
+/**
+ * Linha de itens_cardapio (colunas da 0250) → regra do item. Coluna ausente/linha nula = item comum.
+ * Estoque (0252): item zerado com "aceitar por encomenda" também é encomenda, enquanto não repor — por isso quem
+ * lê a linha precisa trazer as colunas de estoque junto (ITEM_SELECT, criarPedido).
+ */
 export function itemEncomendaDaLinha(row: Record<string, unknown> | null | undefined): ItemEncomenda {
   const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d)
   return {
-    encomenda: row?.encomenda === true,
+    encomenda: row?.encomenda === true || estoqueViraEncomenda(estoqueDoItem(row)),
     prazoHoras: n(row?.encomenda_prazo_horas, PRAZO_ENCOMENDA_PADRAO),
     pagamentoAntecipado: row?.encomenda_pagamento_antecipado === true,
   }

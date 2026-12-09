@@ -12,6 +12,7 @@ import { consumirCashback, devolverCashback, saldoCashbackCliente, vincularCashb
 import { valorCashbackAplicavel } from '@/lib/cashback-regras'
 import { grupoEstaAtivoAgora, itemDisponivelHoje, lojaEstaAberta } from '@/lib/timezone'
 import { configAgendamento, motivoAgendamentoInvalido } from '@/lib/agendamento'
+import { conferirEstoqueLinhas, estoqueDoItem, mensagemErroEstoque } from '@/lib/estoque'
 import { configAgendamentoEncomenda, ERRO_SACOLA_MISTA, itemEncomendaDaLinha, motivoEncomendaInvalida, regraEncomenda, tipoDaSacola, type RegraEncomenda } from '@/lib/encomenda'
 import { itemDisponivelNoCanal } from '@/lib/canais-item'
 import { validarOpcoes, type GrupoOpcoesRegra } from '@/lib/opcoes-item'
@@ -1374,7 +1375,7 @@ export async function precificarLinhas(
   const { data: itensDb, error: itensError } = await admin
     .from('itens_cardapio')
     .select(`
-      id, nome, preco, promocao_preco, status, tipo_item, dias_disponiveis,
+      id, nome, preco, promocao_preco, status, tipo_item, dias_disponiveis, estoque_controlado, estoque_qtd, estoque_ao_zerar,
       promocao_inicio, promocao_fim, promocao_dias, promocao_hora_inicio, promocao_hora_fim,
       disponivel_delivery, disponivel_salao, pizza_tamanhos_ocultos,
       item_complementos ( nome, preco, pausado, grupo_id ),
@@ -1388,6 +1389,12 @@ export async function precificarLinhas(
   if (itensError) throw itensError
 
   const byId = new Map((itensDb ?? []).map((i) => [i.id, i]))
+  // Estoque (0252): a sacola inteira contra o que sobrou (o gatilho do banco confere de novo, travando o item).
+  const erroEstoque = conferirEstoqueLinhas(
+    new Map((itensDb ?? []).map((i) => [i.id as string, { nome: i.nome as string, estoque: estoqueDoItem(i as Record<string, unknown>) }])),
+    input.itens,
+  )
+  if (erroEstoque) throw new Error(erroEstoque)
 
   const precisaCatalogoPizza = (itensDb ?? []).some((i) => i.tipo_item === 'pizza')
   const regraPizza: RegraPrecoPizza = ctx.pizzaCalculoPreco === 'maior' ? 'maior' : 'media'
@@ -1583,7 +1590,7 @@ export async function criarPedido(
   if (input.origem !== 'pdv' && canal !== 'mesa') {
     const ids = [...new Set(input.itens.map((i) => i.itemId))]
     const { data: encRows, error: encError } = ids.length
-      ? await admin.from('itens_cardapio').select('id, encomenda, encomenda_prazo_horas, encomenda_pagamento_antecipado').eq('restaurante_id', restauranteId).in('id', ids)
+      ? await admin.from('itens_cardapio').select('id, encomenda, encomenda_prazo_horas, encomenda_pagamento_antecipado, estoque_controlado, estoque_qtd, estoque_ao_zerar').eq('restaurante_id', restauranteId).in('id', ids)
       : { data: [], error: null }
     if (encError) throw encError
     const porId = new Map(((encRows ?? []) as Record<string, unknown>[]).map((r) => [r.id as string, r]))
@@ -2017,6 +2024,9 @@ export async function criarPedido(
     const { error: apagarError } = await admin.from('pedidos').delete().eq('id', pedido.id)
     if (apagarError) console.error(`[criarPedido] itens falharam e não consegui apagar o pedido ${pedido.id}:`, apagarError)
     await devolverReservas()
+    // Estoque (0252): o gatilho recusou (outro pedido levou a última unidade) — a frase já é a do cliente.
+    const msgEstoque = mensagemErroEstoque(itensInsertError.message)
+    if (msgEstoque) throw new Error(msgEstoque)
     throw itensInsertError
   }
 

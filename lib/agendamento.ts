@@ -95,7 +95,7 @@ export function instanteDoHorario(data: string, hora: string): string {
   return new Date(`${data}T${hora}:00${SP_OFFSET}`).toISOString()
 }
 
-function somaDias(data: string, n: number): string {
+export function somaDias(data: string, n: number): string {
   const d = new Date(`${data}T12:00:00${SP_OFFSET}`)
   d.setUTCDate(d.getUTCDate() + n)
   return dataSaoPaulo(d)

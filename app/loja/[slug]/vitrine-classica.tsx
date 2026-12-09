@@ -51,6 +51,8 @@ import type { PedidoCliente } from '@/lib/queries/pedidos'
 import { instanteDoHorario, textoAgendado, type DiaAgendamento } from '@/lib/agendamento'
 import { motivoBloqueioSacola, type ConferenciaLinha } from '@/lib/sacola-conferencia'
 import { avisoSacolaMista, ERRO_SACOLA_MISTA, regraEncomenda, textoPrazoEncomenda, tipoDaSacola } from '@/lib/encomenda'
+import { quantoCabe, situacaoEstoque } from '@/lib/estoque'
+import { SeloEsgotado } from '@/components/vitrine/selo-esgotado'
 import { mascararTelefoneBR, telefoneCompleto } from '@/lib/telefone'
 import { capitalizarTexto } from '@/lib/texto'
 import { assinaturaPremios, deveLembrarPremioNaSacola, premioDeBoasVindas, type PremioBoasVindas } from '@/lib/premio-boas-vindas'
@@ -599,13 +601,17 @@ function ProductImage({ item, className = '', prioritaria = false }: { item: Fot
 }
 
 function ProductCard({ item, onClick, className = '', compact = false }: { item: ItemCardapio; onClick: () => void; className?: string; compact?: boolean }) {
+  // Estoque zerado com "mostrar como esgotado" (0252): fica na vitrine, apagado, e não abre.
+  const esgotado = situacaoEstoque(item.estoque) === 'esgotado'
   return (
     <button
       onClick={onClick}
+      disabled={esgotado}
+      data-esgotado={esgotado || undefined}
       data-item-id={item.id}
       // Sem overflow-hidden no cartão (P8): quem corta é só a foto. Antes o cartão cortava a pílula do
       // desconto que passava da largura do destaque de 120px.
-      className={`group flex flex-col rounded-[12px] bg-white text-left transition-all duration-150 active:scale-[0.98] ${className}`}
+      className={`group flex flex-col rounded-[12px] bg-white text-left transition-all duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100 ${className}`}
     >
       {/* 140px de foto com canto de 12px: a medida da referência para o cartão
           de destaque. Sem borda nem sombra — o cartão é a própria foto. */}
@@ -630,6 +636,7 @@ function ProductCard({ item, onClick, className = '', compact = false }: { item:
         )}
         {!compact && <EtiquetasUtilitarias item={item} className="mb-[6px]" />}
         {item.encomenda && <div className="mb-[6px]"><SeloEncomenda /></div>}
+        {esgotado && <SeloEsgotado className="mb-[6px]" />}
         <div className={compact ? 'pt-0.5' : ''}>
           {(() => {
             const pv = precoDeVitrine(item)
@@ -656,11 +663,14 @@ function ProductCard({ item, onClick, className = '', compact = false }: { item:
  * e cada `gap-3`/`py-4`/`leading-4` chegaria 12,5% menor (ver app/globals.css).
  */
 function ProductListRow({ item, onClick, imagemGrande = false }: { item: ItemCardapio; onClick: () => void; imagemGrande?: boolean }) {
+  const esgotado = situacaoEstoque(item.estoque) === 'esgotado'
   return (
     <button
       onClick={onClick}
+      disabled={esgotado}
+      data-esgotado={esgotado || undefined}
       data-item-id={item.id}
-      className="flex w-full gap-[12px] border-b border-[var(--v-borda)] bg-white py-[16px] pl-[16px] pr-[8px] text-left transition-colors last:border-none hover:bg-[#FAFAFA] active:bg-[#F3F4F6]"
+      className="flex w-full gap-[12px] border-b border-[var(--v-borda)] bg-white py-[16px] pl-[16px] pr-[8px] text-left transition-colors last:border-none hover:bg-[#FAFAFA] active:bg-[#F3F4F6] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-white"
     >
       <div className="min-w-0 flex-1">
         {/* Tags de topo na mesma linha do nome, à direita (REF-TAGS). Nome comprido
@@ -673,6 +683,7 @@ function ProductListRow({ item, onClick, imagemGrande = false }: { item: ItemCar
         )}
         <EtiquetasUtilitarias item={item} className="mt-[8px]" />
         {item.encomenda && <div className="mt-[8px]"><SeloEncomenda /></div>}
+        {esgotado && <div className="mt-[8px]"><SeloEsgotado /></div>}
         <div className="mt-[8px]">
           {(() => {
             const pv = precoDeVitrine(item)
@@ -1930,6 +1941,7 @@ export default function Vitrine({ slug, restauranteInicial }: { slug: string; re
    * só, a capa da categoria que vira a foto do topo.
    */
   function openProduct(item: ItemCardapio, contexto?: ContextoGaveta) {
+    if (situacaoEstoque(item.estoque) === 'esgotado') return
     setSheetGaveta(contexto ?? null)
     setProductSheet(item)
     setEditingLineKey(null)
@@ -2167,6 +2179,8 @@ export default function Vitrine({ slug, restauranteInicial }: { slug: string; re
 
   // ── Order bump quick-add ──────────────────────────────────────────────────
   function quickAddOrderBump(item: ItemCardapio) {
+    const cabeBump = quantoCabe(item.estoque, jaNaSacola(item.id))
+    if (cabeBump === 0) return avisoCabe(0)
     // Tamanho e pizza também exigem escolha: sem a ficha a linha ia sem tamanho.
     if (item.grupos.some((g) => g.obrigatorio) || item.tamanhos.length > 0 || item.tipoItem === 'pizza') {
       openProduct(item)
@@ -2198,7 +2212,18 @@ export default function Vitrine({ slug, restauranteInicial }: { slug: string; re
     showToast(`${item.nome} adicionado!`)
   }
 
+  // Estoque (0252): quanto ainda cabe de cada item (o servidor confere de novo ao fechar o pedido).
+  const jaNaSacola = (itemId: string, fora?: string | null) => cart.filter((l) => l.itemId === itemId && l.key !== fora).reduce((s, l) => s + l.qty, 0)
+  const cabeNaFicha = productSheet ? quantoCabe(productSheet.estoque, jaNaSacola(productSheet.id, editingLineKey)) : null
+  const avisoCabe = (cabe: number) => showToast(cabe > 0 ? `Só restam ${cabe} unidade${cabe > 1 ? 's' : ''} deste item.` : 'Você já tem na sacola todas as unidades disponíveis.')
+
   function changeLineQty(key: string, delta: number) {
+    if (delta > 0) {
+      const linha = cart.find((l) => l.key === key)
+      const item = linha ? allItems.find((i) => i.id === linha.itemId) : undefined
+      const cabe = item ? quantoCabe(item.estoque, jaNaSacola(item.id)) : null
+      if (cabe !== null && cabe < delta) return avisoCabe(cabe)
+    }
     setCart((prev) =>
       prev.map((l) => (l.key === key ? { ...l, qty: l.qty + delta } : l)).filter((l) => l.qty > 0)
     )
@@ -4884,15 +4909,16 @@ export default function Vitrine({ slug, restauranteInicial }: { slug: string; re
             </div>
             <div className="flex flex-shrink-0 flex-col gap-2 border-t border-border p-4.5 pb-[max(env(safe-area-inset-bottom),1.125rem)]">
               {!gruposValidos && <p className="text-center text-[11px] font-medium text-danger">Preencha todos os campos obrigatórios para continuar.</p>}
+              {cabeNaFicha !== null && cabeNaFicha <= 5 && <p className="text-center text-[12px] font-semibold text-[#B45309]" data-testid="ficha-restam">{cabeNaFicha > 0 ? `Só restam ${cabeNaFicha} unidade${cabeNaFicha > 1 ? 's' : ''}` : 'Você já tem na sacola todas as unidades disponíveis.'}</p>}
               <div className="flex items-center gap-3.5">
                 <div className="flex items-center rounded border border-border">
                   <button onClick={() => setQty((q) => Math.max(1, q - 1))} disabled={qty <= 1} className="flex h-[44px] w-[40px] items-center justify-center text-xl font-semibold text-[var(--tema-primaria)] disabled:text-border">−</button>
                   <span className="w-[34px] text-center text-[15px] font-semibold">{qty}</span>
-                  <button onClick={() => setQty((q) => q + 1)} className="flex h-[44px] w-[40px] items-center justify-center text-xl font-semibold text-[var(--tema-primaria)]">+</button>
+                  <button onClick={() => setQty((q) => (cabeNaFicha !== null && q >= cabeNaFicha ? q : q + 1))} disabled={cabeNaFicha !== null && qty >= cabeNaFicha} className="flex h-[44px] w-[40px] items-center justify-center text-xl font-semibold text-[var(--tema-primaria)] disabled:text-border">+</button>
                 </div>
                 <button
                   onClick={addToCart}
-                  disabled={!gruposValidos}
+                  disabled={!gruposValidos || cabeNaFicha === 0}
                   className={['flex flex-1 items-center justify-between rounded-lg px-5 py-3.5 text-[15px] font-semibold text-white transition-all', gruposValidos ? 'bg-[var(--tema-primaria)] shadow-sm hover:bg-[var(--tema-dark)] active:scale-[0.98]' : 'cursor-not-allowed bg-border'].join(' ')}
                 >
                   <span>{editingLineKey ? 'Salvar alterações' : 'Adicionar'}</span>
