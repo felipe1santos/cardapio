@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { canalDoPedido, precificarLinhas, type LinhaPedidoGravada, type NovoPedidoItemInput } from '@/lib/queries/pedidos'
 import { resolverFrete, type EnderecoFrete } from '@/lib/frete'
-import { mensagemErroEstoque } from '@/lib/estoque'
+import { conferirEstoqueEdicao, estoqueDoItem, mensagemErroEstoque } from '@/lib/estoque'
 import { calcularDesconto } from '@/lib/fidelidade-regras'
 import { gravarCoordenadasDoPedido } from '@/lib/mapa/coordenadas-pedidos'
 import { registrarAuditoria } from '@/lib/auditoria'
@@ -91,6 +91,30 @@ export async function editarPedido(admin: SupabaseClient, p: {
   mudancas.push(...itens.textos)
   alteracoes.push(...itens.alteracoes)
   const subtotal = itens.subtotal
+
+  // Estoque (0252): a edição inteira conferida ANTES de gravar ou estornar qualquer coisa — o gatilho do banco
+  // recusaria no meio, com cancelamentos/quantidades anteriores já salvos. Só consulta se algo aumenta.
+  {
+    const linhasDb = (ped.pedido_itens ?? []) as Linha[]
+    const porId = new Map(linhasDb.map((l) => [l.id, l]))
+    const deltas: { itemId: string; delta: number }[] = []
+    for (const id of itens.cancelar) {
+      const l = porId.get(id)
+      if (l?.item_id && !l.cancelado_em) deltas.push({ itemId: l.item_id, delta: -l.quantidade })
+    }
+    for (const a of itens.atualizar) {
+      const l = porId.get(a.id)
+      if (l?.item_id && a.quantidade !== undefined) deltas.push({ itemId: l.item_id, delta: a.quantidade - l.quantidade })
+    }
+    for (const n of novasLinhas) if (n.item_id) deltas.push({ itemId: n.item_id, delta: n.quantidade })
+    if (deltas.some((d) => d.delta > 0)) {
+      const ids = [...new Set(deltas.map((d) => d.itemId))]
+      const { data: est, error: eEst } = await admin.from('itens_cardapio').select('id, nome, estoque_controlado, estoque_qtd, estoque_ao_zerar').eq('restaurante_id', restauranteId).in('id', ids)
+      if (eEst) throw eEst
+      const erroEstoque = conferirEstoqueEdicao(new Map((est ?? []).map((i) => [i.id as string, { nome: i.nome as string, estoque: estoqueDoItem(i as Record<string, unknown>) }])), deltas)
+      if (erroEstoque) throw new EdicaoError(erroEstoque, 409)
+    }
+  }
 
   // 3. endereço / frete
   let taxaEntrega = Number(ped.taxa_entrega)

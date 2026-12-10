@@ -75,6 +75,20 @@ export function conferirEstoqueLinhas(
   return null
 }
 
+/**
+ * Edição de pedido: confere a edição INTEIRA antes de gravar qualquer coisa (aumentos, itens novos e o que os
+ * cancelamentos liberam, somados por item). Sem isto, o gatilho recusava no meio e o que veio antes já estava salvo.
+ */
+export function conferirEstoqueEdicao(
+  itens: Map<string, { nome: string; estoque: EstoqueItem | null }>,
+  deltas: { itemId: string; delta: number }[],
+): string | null {
+  const liquido = new Map<string, number>()
+  for (const d of deltas) liquido.set(d.itemId, (liquido.get(d.itemId) ?? 0) + d.delta)
+  const linhas = [...liquido].filter(([, q]) => q > 0).map(([itemId, quantidade]) => ({ itemId, quantidade }))
+  return conferirEstoqueLinhas(itens, linhas)
+}
+
 export function mensagemErroEstoque(bruto: string | null | undefined): string | null {
   const t = (bruto ?? '').trim()
   const i = t.indexOf(ERRO_ESTOQUE_PREFIXO)

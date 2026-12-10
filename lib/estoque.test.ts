@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { colunasEstoque, conferirEstoqueLinhas, estoqueDoItem, mensagemErroEstoque, quantoCabe, situacaoEstoque, ERRO_ESTOQUE_PREFIXO } from './estoque'
+import { colunasEstoque, conferirEstoqueEdicao, conferirEstoqueLinhas, estoqueDoItem, mensagemErroEstoque, quantoCabe, situacaoEstoque, ERRO_ESTOQUE_PREFIXO } from './estoque'
 
 describe('estoqueDoItem', () => {
   it('sem controle = null (item funciona como hoje)', () => {
@@ -51,6 +51,25 @@ describe('quantoCabe', () => {
     expect(quantoCabe({ qtd: 2, aoZerar: 'esgotado' }, 4)).toBe(0)
     expect(quantoCabe(null, 99)).toBeNull()
     expect(quantoCabe({ qtd: 0, aoZerar: 'encomenda' }, 1)).toBeNull()
+  })
+})
+
+describe('conferirEstoqueEdicao', () => {
+  const itens = new Map([
+    ['a', { nome: 'X-Burguer', estoque: { qtd: 1, aoZerar: 'esgotado' as const } }],
+    ['b', { nome: 'Coca', estoque: null }],
+  ])
+  it('aumento de quantidade acima do que sobrou é recusado antes de gravar', () => {
+    expect(conferirEstoqueEdicao(itens, [{ itemId: 'a', delta: 2 }])).toBe('Só restam 1 de "X-Burguer". Ajuste a quantidade.')
+  })
+  it('soma aumento + item novo do mesmo produto', () => {
+    expect(conferirEstoqueEdicao(itens, [{ itemId: 'a', delta: 1 }, { itemId: 'a', delta: 1 }])).toBe('Só restam 1 de "X-Burguer". Ajuste a quantidade.')
+  })
+  it('o que um cancelamento libera vale para outra linha do mesmo item', () => {
+    expect(conferirEstoqueEdicao(itens, [{ itemId: 'a', delta: -2 }, { itemId: 'a', delta: 3 }])).toBeNull()
+  })
+  it('diminuir, item sem controle ou dentro do estoque: ok', () => {
+    expect(conferirEstoqueEdicao(itens, [{ itemId: 'a', delta: -1 }, { itemId: 'b', delta: 50 }, { itemId: 'a', delta: 1 }])).toBeNull()
   })
 })
 
