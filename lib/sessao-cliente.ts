@@ -21,6 +21,8 @@ export interface EstadoSessao {
   modulos?: import('@/lib/modulos').ModulosDaLoja
   lojaNome?: string
   whatsappComercial?: string
+  /** WhatsApp da loja caiu sozinho e segue fora (lib/whatsapp-aviso.ts). */
+  whatsappCaiu?: boolean
 }
 
 export const EVENTO_TRAVAR = 'menuzia:travar-tela'

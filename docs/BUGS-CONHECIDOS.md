@@ -327,3 +327,15 @@ o cron tentou confirmar 4.724 vezes.
 registra o erro do update. **Regra:** status novo gravado pelo código → conferir o gatilho de transição no mesmo PR.
 **Como conferir:** `select count(*) from pagamentos_online where status='pendente' and status_mp='approved'` = 0.
 Teste: `supabase/migrations/0251_encomenda_paga_vai_para_preparando.test.ts`.
+
+## Painel dizia "WhatsApp conectado" com o WhatsApp fora · 30/12/2026 · teste
+
+**O que era.** Ponto 400 sem WhatsApp desde 05/11 (todos os códigos de login da vitrine falhando) e a tela Mensagens
+automáticas mostrava, em verde, "WhatsApp da loja conectado". A loja não sabia que tinha caído.
+**Causa.** `app/api/admin/campanhas/automaticas/route.ts` tratava "tem `evolution_instance`" como conectado; a
+instância continua gravada depois da queda. E, desde 28/10, a queda só avisava o Super Admin.
+**Correção.** `whatsappConectado()` (`lib/whatsapp-aviso.ts`) exige `whatsapp_estado = 'open'`; faixa no topo do painel
+para quem acessa Integrações, quando a loja em uso caiu sozinha (`whatsappCaiu()`). O dado vem na leitura de
+`/api/sessao/estado` que o painel já fazia: nenhuma requisição, consulta ou relógio a mais.
+**Regra:** "conectado" vem de `whatsapp_estado`, nunca da existência da instância.
+Testes: `lib/whatsapp-aviso.test.ts`, `components/admin/aviso-whatsapp.test.tsx`.

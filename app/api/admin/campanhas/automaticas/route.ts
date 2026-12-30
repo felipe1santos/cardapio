@@ -4,6 +4,7 @@ import { getAdminSupabase } from '@/lib/supabase/admin'
 import { getCurrentSession } from '@/lib/auth/session'
 import { pode } from '@/lib/auth/permissoes'
 import { registrarAuditoria } from '@/lib/auditoria'
+import { whatsappConectado } from '@/lib/whatsapp-aviso'
 import { configEfetiva, ETAPAS, INFO_ETAPA, normalizarConfig, PADRAO_FORMATADO, problemaNoTexto, VARIAVEIS } from '@/lib/mensagens-automaticas'
 
 /**
@@ -20,15 +21,15 @@ async function autorizar() {
 export async function GET() {
   const r = await autorizar()
   if ('erro' in r) return r.erro
-  const { data, error } = await getAdminSupabase().from('restaurantes').select('mensagens_status, evolution_instance').eq('id', r.sessao.restauranteId).maybeSingle()
+  const { data, error } = await getAdminSupabase().from('restaurantes').select('mensagens_status, evolution_instance, whatsapp_estado').eq('id', r.sessao.restauranteId).maybeSingle()
   if (error) return NextResponse.json({ error: 'Não foi possível carregar.' }, { status: 500 })
-  const linha = data as { mensagens_status?: unknown; evolution_instance?: string | null } | null
+  const linha = data as { mensagens_status?: unknown; evolution_instance?: string | null; whatsapp_estado?: string | null } | null
   return NextResponse.json({
     config: configEfetiva(normalizarConfig(linha?.mensagens_status)),
     padrao: PADRAO_FORMATADO,
     etapas: ETAPAS.map((k) => ({ chave: k, ...INFO_ETAPA[k] })),
     variaveis: VARIAVEIS,
-    whatsappConectado: !!linha?.evolution_instance,
+    whatsappConectado: whatsappConectado(linha),
   })
 }
 

@@ -13,7 +13,7 @@ import { registrarAuditoria } from '@/lib/auditoria'
  *     tentativas): marcada UMA vez e PARA — o cron não confere mais, o webhook ignora os eventos dela (sem consulta, ver
  *     lib/mensageria/entrada.ts), sem reconexão, sem aviso repetido. Volta a ser vigiada quando o dono lê o QR (evento
  *     "open" ou a tela de Integrações vê "open").
- *   · Avisos: nada para a loja (só o "Conectar WhatsApp" em Integrações). Super Admin: 1 aviso quando uma loja que estava
+ *   · Avisos: na loja, a faixa "WhatsApp desconectado" (30/12, lib/whatsapp-aviso.ts — só lê o estado gravado aqui). Super Admin: 1 aviso quando uma loja que estava
  *     em uso cai sozinha; desconexão manual não avisa.
  *   · Ao voltar, reenvia os avisos automáticos de pedido que falharam nas últimas 2 h.
  * Antes (20–27/10): conferia todas as lojas (inclusive desconectadas há dias), regravava o estado a cada conferência,

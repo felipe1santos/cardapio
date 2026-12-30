@@ -5,6 +5,7 @@ import { getCurrentSession } from '@/lib/auth/session'
 import { dispositivoDaRequisicao, telaTravada } from '@/lib/financeiro/contexto'
 import { nivelDe } from '@/lib/financeiro/nivel'
 import { modulosDaLoja, whatsappComercial } from '@/lib/modulos'
+import { COLUNAS_WHATSAPP_AVISO, whatsappCaiu, type EstadoWhatsappLoja } from '@/lib/whatsapp-aviso'
 
 /** Estado da sessão para o painel: módulo financeiro ligado, controle de caixa (nível 2), PIN, inatividade e trava (0132). */
 export async function GET() {
@@ -13,7 +14,7 @@ export async function GET() {
   const admin = getAdminSupabase()
   const d = await dispositivoDaRequisicao()
   const [{ data: loja }, { data: u }, { data: cfg }, travada, modulos] = await Promise.all([
-    admin.from('restaurantes').select('nome, financeiro_ativo, controle_caixa_ativo').eq('id', sessao.restauranteId).maybeSingle(),
+    admin.from('restaurantes').select(`nome, financeiro_ativo, controle_caixa_ativo, ${COLUNAS_WHATSAPP_AVISO}`).eq('id', sessao.restauranteId).maybeSingle(),
     admin.from('usuarios').select('pin_hash').eq('id', sessao.userId).maybeSingle(),
     admin.from('fin_config').select('inatividade_min').eq('restaurante_id', sessao.restauranteId).maybeSingle(),
     telaTravada(admin, sessao.userId, d.terminal),
@@ -36,5 +37,7 @@ export async function GET() {
     modulos,
     lojaNome: (loja?.nome as string | undefined) ?? '',
     whatsappComercial: whatsappComercial(),
+    // Faixa "WhatsApp desconectado": mesma linha da loja lida acima, sem consulta a mais.
+    whatsappCaiu: whatsappCaiu(loja as EstadoWhatsappLoja | null),
   }, { headers: { 'Cache-Control': 'no-store' } })
 }

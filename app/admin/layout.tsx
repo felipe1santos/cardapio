@@ -24,6 +24,7 @@ import { AlertasImpressao } from '@/components/admin/alertas-impressao'
 import { NovaVersao } from '@/components/admin/nova-versao'
 import { AvisoSenhaPadrao } from '@/components/admin/aviso-senha-padrao'
 import { AvisoAssinatura } from '@/components/admin/aviso-assinatura'
+import { AvisoWhatsapp } from '@/components/admin/aviso-whatsapp'
 import { TravaSessao } from '@/components/admin/trava-sessao'
 import { JanelaSairComCaixa } from '@/components/financeiro/aviso-caixa'
 import { buscarEstadoSessao, estadoMudou, sairDoPainel, useEstadoSessao } from '@/lib/sessao-cliente'
@@ -382,7 +383,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       {mostrarAvisoNovaImpressao(pathname) && <AvisoNovaImpressao />}
       {/* Alfa 1: Imprimir sozinho desligado com pedido chegando / nenhum computador buscando pedidos. */}
       <AlertasImpressao />
-      {/* Etapa 3 (20/10): WhatsApp caiu sozinho → reconecte em Integrações (desconexão manual não mostra). */}
+      {/* WhatsApp caiu sozinho → reconecte em Integrações (desconexão manual não mostra). */}
+      <AvisoWhatsapp caiu={!!estadoSessao?.whatsappCaiu} podeReconectar={papel !== null && caminhoPermitidoCompleto('/admin/integracoes', papel, acessos)} pathname={pathname} />
       <NovaVersao />
       {/* Senha resetada pelo Super Admin (123456): faixa amarela até trocar em Minha conta. */}
       <AvisoSenhaPadrao />
